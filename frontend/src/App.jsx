@@ -1,25 +1,40 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 
-const API = 'http://127.0.0.1:8000'
+const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001'
 
 function App() {
   const [message, setMessage] = useState('')
   const [result, setResult] = useState(null)
   const [history, setHistory] = useState([])
   const [error, setError] = useState('')
+  const [historyError, setHistoryError] = useState('')
   const [loading, setLoading] = useState(false)
 
   async function loadHistory() {
-    const response = await fetch(`${API}/history`)
+    try {
+      const response = await fetch(`${API}/history`)
 
-    if (!response.ok) {
-      throw new Error('Could not load history.')
+      if (!response.ok) {
+        throw new Error('Could not load history.')
+      }
+
+      const data = await response.json()
+
+      if (!Array.isArray(data)) {
+        throw new Error('Invalid history response.')
+      }
+
+      setHistory(data)
+      setHistoryError('')
+    } catch (err) {
+      setHistoryError('Could not load history. Check the backend.')
     }
-
-    const data = await response.json()
-    setHistory(data)
   }
+
+  useEffect(() => {
+    loadHistory()
+  }, [])
 
   async function analyzeMessage() {
     if (!message.trim()) {
@@ -37,7 +52,7 @@ function App() {
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ message })
+        body: JSON.stringify({ message: message.trim() })
       })
 
       if (!response.ok) {
@@ -49,7 +64,7 @@ function App() {
 
       await loadHistory()
     } catch (err) {
-      setError('Could not complete the request. Check the backend.')
+      setError('Could not analyze the message. Check the backend.')
     } finally {
       setLoading(false)
     }
@@ -72,10 +87,7 @@ function App() {
           maxLength={5000}
         />
 
-        <button
-          onClick={analyzeMessage}
-          disabled={loading}
-        >
+        <button onClick={analyzeMessage} disabled={loading}>
           {loading ? 'Analyzing...' : 'Analyze Message'}
         </button>
 
@@ -110,15 +122,17 @@ function App() {
       <section className="panel">
         <h2>Recent History</h2>
 
-        <button onClick={() => loadHistory().catch(() =>
-          setError('Could not load history.')
-        )}>
-          Refresh History
-        </button>
+        <button onClick={loadHistory}>Refresh History</button>
+
+        {historyError && <p className="error">{historyError}</p>}
+
+        {!historyError && history.length === 0 && (
+          <p>No saved messages yet.</p>
+        )}
 
         {history.map((item, index) => (
           <div className="history-item" key={index}>
-            <strong>{item.prediction}</strong>
+            <strong>{item.verdict}</strong>
             <p>{item.message}</p>
             <small>{item.timestamp}</small>
           </div>
